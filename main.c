@@ -31,7 +31,7 @@ void entry(void)
 	print("Checking for PCI Bus (mechanism #1)...");
 	if(!pci_detect())
 	{
-		print("not found");
+		print("not found\n");
 		release_startup_lock();
 		release_ioports(PCI_CONFIG_ADDR, 4);
 		release_ioports(PCI_CONFIG_DATA, 4);
