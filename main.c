@@ -7,6 +7,7 @@
 #include "os.h"
 #include "io.h"
 #include "diag.h"
+#include "console.h"
 #include "locks.h"
 
 #define PCI_CONFIG_ADDR		0xCF8
@@ -27,12 +28,12 @@ void entry(void)
 	grab_ioports(PCI_CONFIG_ADDR, 4);
 	grab_ioports(PCI_CONFIG_DATA, 4);
 
-	grab_startup_lock();
+	grab_console();
 	print("Checking for PCI Bus (mechanism #1)...");
 	if(!pci_detect())
 	{
 		print("not found\n");
-		release_startup_lock();
+		release_console();
 		release_ioports(PCI_CONFIG_ADDR, 4);
 		release_ioports(PCI_CONFIG_DATA, 4);
 		return;
@@ -42,8 +43,8 @@ void entry(void)
 	
 	print("Searching Host Bus...\n");
 	pci_scanbus(0);
-	release_startup_lock();
-	
+	release_console();
+
 	while(1) i_give_up();
 }
 
