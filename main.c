@@ -1,7 +1,31 @@
+/* TODO / METHOD / COMMENTS
+
+	Sorry guys, can't continue working on this any
+	more. I'll quickly run over the plans that there
+	were for this:-
+	
+		A simple IPC protocol which would allow
+		the drivers to read config settings and
+		write them.
+		
+		Security would be implemented by having
+		another "device manager" module (would
+		also deal with USB etc.) which keeps a
+		list of the drivers loaded and what
+		device they're for. On every request
+		(shouldn't be too many to the pci mod
+		to slow things down) an IPC would be
+		sent to the device manager to check that
+		the thread was the driver for that
+		device.
+		
+	Good Luck to whoever continues this...
+*/
+
 // BFOS - PCI Bus Driver
 // 
 // Revision History:-
-//	12-04	Peter Calvert		Initial Implementation
+//	12-04	Therx			Initial Implementation
 //					Only supports Config Mechanism #1
 
 #include "os.h"
