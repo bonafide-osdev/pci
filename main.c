@@ -52,18 +52,18 @@ void entry(void)
 	grab_ioports(PCI_CONFIG_ADDR, 4);
 	grab_ioports(PCI_CONFIG_DATA, 4);
 
-	printf("Checking for PCI Bus (mechanism #1)...");
+	dprintf("Checking for PCI Bus (mechanism #1)...");
 	if(!pci_detect())
 	{
-		printf("not found\n");
+		dprintf("not found\n");
 		release_ioports(PCI_CONFIG_ADDR, 4);
 		release_ioports(PCI_CONFIG_DATA, 4);
 		return;
 	}
 	
-	printf("found\n");
+	dprintf("found\n");
 	
-	printf("Searching Host Bus...\n");
+	dprintf("Searching Host Bus...\n");
 	pci_scanbus(0);
 	
 	while(1) i_give_up();
@@ -84,12 +84,12 @@ void pci_scanbus(int bus)
 			
 			if(pci_readb(bus, dev, func, 0x0E) == 1)
 			{
-				printf("PCI to PCI Bridge : Bus %d to %d\n", pci_readb(bus, dev, func, 0x18), pci_readb(bus, dev, func, 0x19));					
+				dprintf("PCI to PCI Bridge : Bus %d to %d\n", pci_readb(bus, dev, func, 0x18), pci_readb(bus, dev, func, 0x19));					
 				pci_scanbus(pci_readb(bus, dev, func, 0x19));
 			}
 			else
 			{					
-				printf("Found device %x by vendor %x @ %d.%d.%d\n", pci_readw(bus, dev, func, 0x2), vendor, bus, dev, func);
+				dprintf("Found device %x by vendor %x @ %d.%d.%d\n", pci_readw(bus, dev, func, 0x2), vendor, bus, dev, func);
 			}
 		}
 	}
