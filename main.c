@@ -52,7 +52,7 @@ void entry(void)
 	grab_ioports(PCI_CONFIG_ADDR, 4);
 	grab_ioports(PCI_CONFIG_DATA, 4);
 
-	dprintf("Checking for PCI Bus (mechanism #1)...");
+	dprintf("Checking for PCI Bus (mechanism #1)...\n");
 	if(!pci_detect())
 	{
 		dprintf("not found\n");
