@@ -66,7 +66,7 @@ void entry(void)
 	dprintf("Searching Host Bus...\n");
 	pci_scanbus(0);
 	
-	while(1) i_give_up();
+	while(1) yield();
 }
 
 
