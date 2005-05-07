@@ -27,149 +27,134 @@
 // Revision History:-
 //	12-04	Therx			Initial Implementation
 //					Only supports Config Mechanism #1
+//
+//	05-05   Nick8325		Now uses the device manager
 
 #include "os.h"
-#include "io.h"
 #include "diag.h"
 #include "console.h"
 #include "locks.h"
+#include "devmgr/devmgr.h"
+#include "malloc.h"
+#include "internals.h"
+#include "pci/pci_ipc.h"
 
-#define PCI_CONFIG_ADDR		0xCF8
-#define PCI_CONFIG_DATA		0xCFC
+unsigned device_count;
+struct pci_device * devices;
+device_t myself;
 
-unsigned char	pci_detect(void);
-
-unsigned char	pci_readb(int bus, int dev, int func, int reg);
-unsigned short	pci_readw(int bus, int dev, int func, int reg);
-unsigned long	pci_readl(int bus, int dev, int func, int reg);
-
-void		pci_scanbus(int bus);
-
-void entry(void)
+void start_driver(void)
 {	
-	set_ipc_name("pci");
+	unsigned i;
 	
-	grab_ioports(PCI_CONFIG_ADDR, 4);
-	grab_ioports(PCI_CONFIG_DATA, 4);
-
-	dprintf("Checking for PCI Bus (mechanism #1)...\n");
+	dprintf("Checking for PCI Bus (mechanism #1)...");
 	if(!pci_detect())
 	{
 		dprintf("not found\n");
-		release_ioports(PCI_CONFIG_ADDR, 4);
-		release_ioports(PCI_CONFIG_DATA, 4);
 		return;
 	}
 	
 	dprintf("found\n");
 	
 	dprintf("Searching Host Bus...\n");
-	pci_scanbus(0);
 	
-	while(1) yield();
+	// Find out how many devices there are
+	device_count = pci_scanbus(0, NULL, false);
+	
+	// Now fill in all the device entries
+	devices = (struct pci_device *)
+		malloc(device_count * sizeof(struct pci_device));
+		
+	if (!devices) {
+		dprintf("Ran out of memory!\n");
+		return;
+	}
+	
+	pci_scanbus(0, devices, true);
+	
+	// Now try to connect each device to a driver
+	for (i = 0; i < device_count; i++) {
+		// PCI device names are stored as "pci" + vendor ID + device ID
+		hash_t h = hash_str(0, "pci");
+		h = hash_int(h, devices[i].vendor_id);
+		h = hash_int(h, devices[i].device_id);
+		
+		// The device manager already sends the new device our thread ID.
+		// All we need to send on top of that is the slot number
+		// TODO: Replace 0 with a valid device_id for the PCI driver
+		devices[i].driver = new_device(myself, h, &i, sizeof(i));
+	}
 }
 
+static bool check_slot(thread_num sender, unsigned slot) {
+	if (slot >= device_count) return false;
+	
+	return devices[slot].driver.pid == sender.pid;
+}
 
-void pci_scanbus(int bus)
-{
-	int dev, func, vendor;
-
-	for(dev = 0; dev < 32; dev++)
-	{
-		for(func = 0; func < 8; func++)
-		{
-			vendor = pci_readw(bus, dev, func, 0);
-			if((vendor == 0xFFFF) || (vendor == 0))
-				continue;
-			
-			if(pci_readb(bus, dev, func, 0x0E) == 1)
-			{
-				dprintf("PCI to PCI Bridge : Bus %d to %d\n", pci_readb(bus, dev, func, 0x18), pci_readb(bus, dev, func, 0x19));					
-				pci_scanbus(pci_readb(bus, dev, func, 0x19));
-			}
-			else
-			{					
-				dprintf("Found device %x by vendor %x @ %d.%d.%d\n", pci_readw(bus, dev, func, 0x2), vendor, bus, dev, func);
-			}
+void entry(void) {
+	thread_num sender;
+	u32 code;
+	
+	// Pick a size. Any size. This is ugly. We need a better way of IPC.
+	char buffer[1024];
+	struct pci_request * r;
+	
+	set_ipc_name("pci");
+	
+	dprintf("Waiting for device manager...\n");
+	
+	while(1) {
+		int bus, dev, func;
+		
+		receive_ipc(&sender, &code, buffer, 1024, NULL, 0);
+		
+		if (dispatch_devmgr_ipc(sender, code, buffer, 1024)) continue;
+		
+		r = (struct pci_request *)(&buffer[0]);
+		
+		switch(code) {
+			case code_read:
+				if (check_slot(sender, r->slot)) {
+					bus = devices[r->slot].bus;
+					dev = devices[r->slot].dev;
+					func = devices[r->slot].func;
+								
+					if (r->all.read.size == 0)
+						code = pci_readb(bus, dev, func, r->all.read.reg);
+					else if (r->all.read.size == 1)
+						code = pci_readw(bus, dev, func, r->all.read.reg);
+					else if (r->all.read.size == 2)
+						code = pci_readl(bus, dev, func, r->all.read.reg);
+					else
+						code = 0;
+						
+					send_ipc(sender, code, NULL, 0, NULL, 0);
+				}
+				
+				break;
+			default:
+				dprintf("Unknown IPC\n");
 		}
 	}
-	
 }
 
-// pci_detect()
-//  Determines whether a PCI bus supporting mechanism #1 is present
-//  Returns 1 if present, 0 otherwise
-unsigned char pci_detect(void)
+bool cb_new_device(device_t parent, device_t yourself, unsigned device_type,
+	void * data, size_t size)
 {
-	unsigned long temp;
+	// Just allow one PCI bus.
+	static bool inited = false;
 
-	outportb(PCI_CONFIG_ADDR + 3, 0x01);					// Some weird detection bit, not in any spec...
-	temp = inportl(PCI_CONFIG_ADDR);
-	outportl(PCI_CONFIG_ADDR, 0x80000000L);
-	if(inportl(PCI_CONFIG_ADDR) == 0x80000000L)
-	{
-		outportl(PCI_CONFIG_ADDR, temp);
-		return 1;
-	}
-	return 0;
-}
-
-// pci_readb()
-//  Returns byte value at bus/dev/func/reg specified
-unsigned char pci_readb(int bus, int dev, int func, int reg)
-{
-	unsigned long cmd;
+	(void)parent;
+	(void)data;
+	(void)size;
 	
-	cmd = 0x80;		// b31    = Enable Data Register
-	cmd <<= 8;
-	cmd |= bus;		// b23:16 = Bus
-	cmd <<= 5;
-	cmd |= dev;		// b15:11 = Dev
-	cmd <<= 3;
-	cmd |= func;		// b10:8  = Func
-	cmd <<= 8;
-	cmd |= (reg & ~3);	// b7:2   = Register (dword) - b1:0 = 0
-	
-	outportl(PCI_CONFIG_ADDR, cmd);
-	return inportb(PCI_CONFIG_DATA + (reg & 3));
-}
-
-// pci_readw()
-//  Returns word value at bus/dev/func/reg specified
-unsigned short pci_readw(int bus, int dev, int func, int reg)
-{
-	unsigned long cmd;
-	
-	cmd = 0x80;		// b31    = Enable Data Register
-	cmd <<= 8;
-	cmd |= bus;		// b23:16 = Bus
-	cmd <<= 5;
-	cmd |= dev;		// b15:11 = Dev
-	cmd <<= 3;
-	cmd |= func;		// b10:8  = Func
-	cmd <<= 8;
-	cmd |= (reg & ~3);	// b7:2   = Register (dword) - b1:0 = 0
-	
-	outportl(PCI_CONFIG_ADDR, cmd);
-	return inportw(PCI_CONFIG_DATA + (reg & 2));
-}
-
-// pci_readl()
-//  Returns dword value at bus/dev/func/reg specified
-unsigned long pci_readl(int bus, int dev, int func, int reg)
-{
-	unsigned long cmd;
-	
-	cmd = 0x80;		// b31    = Enable Data Register
-	cmd <<= 8;
-	cmd |= bus;		// b23:16 = Bus
-	cmd <<= 5;
-	cmd |= dev;		// b15:11 = Dev
-	cmd <<= 3;
-	cmd |= func;		// b10:8  = Func
-	cmd <<= 8;
-	cmd |= (reg & ~3);	// b7:2   = Register (dword) - b1:0 = 0
-	
-	outportl(PCI_CONFIG_ADDR, cmd);
-	return inportl(PCI_CONFIG_DATA);
+	if (inited)
+		return false;
+	else if (device_type == hash_str(0, "PCI bus")) {
+		inited = true;
+		myself = yourself;
+		start_driver();
+		return true;
+	} else return false;
 }
