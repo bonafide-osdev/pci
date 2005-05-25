@@ -100,7 +100,7 @@ void entry(void) {
 	char buffer[1024];
 	struct pci_request * r;
 	
-	set_ipc_name("pci");
+	set_ipc_name("pci.bin");
 	
 	dprintf("Waiting for device manager...\n");
 	
