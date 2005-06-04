@@ -32,7 +32,6 @@
 
 #include "os.h"
 #include "diag.h"
-#include "console.h"
 #include "locks.h"
 #include "devmgr/devmgr.h"
 #include "malloc.h"
