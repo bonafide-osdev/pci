@@ -22,7 +22,7 @@ struct pci_device {
 	int vendor_id, device_id;
 	
 	// The device driver
-	thread_num driver;
+	pid_t driver;
 };
 
 // After initialisation, this array is valid and has size device_count.

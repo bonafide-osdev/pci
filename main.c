@@ -85,15 +85,13 @@ void start_driver(void)
 	}
 }
 
-static bool check_slot(thread_num sender, unsigned slot) {
+static bool check_slot(pid_t sender, unsigned slot) {
 	if (slot >= device_count) return false;
 	
-	return devices[slot].driver.pid == sender.pid;
+	return devices[slot].driver == sender;
 }
 
 void entry(void) {
-	thread_num sender;
-	u32 code;
 	
 	// Pick a size. Any size. This is ugly. We need a better way of IPC.
 	char buffer[1024];
@@ -106,7 +104,10 @@ void entry(void) {
 	while(1) {
 		int bus, dev, func;
 		
-		receive_ipc(&sender, &code, buffer, 1024, NULL, 0);
+		struct ipc_mesg ipc_in = { .to = INVALID_PID, .copy_data = buffer, .copy_length = 1024 };
+		receive_ipc(&ipc_in);
+		pid_t sender = ipc_in.to;
+		u32 code = ipc_in.message;
 		
 		if (dispatch_devmgr_ipc(sender, code, buffer, 1024)) continue;
 		
@@ -128,7 +129,7 @@ void entry(void) {
 					else
 						code = 0;
 						
-					send_ipc(sender, code, NULL, 0, NULL, 0);
+					post_ipc(sender, code, NULL, 0, NULL, 0);
 				}
 				
 				break;
