@@ -9,6 +9,8 @@
 #include "extra/diag.h"
 #include "devmgr/devmgr.h"
 
+#include "pci.h"
+
 #define DATA_SIZE 4096
 
 // Wait for a packet from someone (CAP_ALL: from anyone, and then it says who)
@@ -44,6 +46,11 @@ void entry(void){
 	// devmgr's the first to say something (it's what loader told it about us)
 	cap_id devmgr = { CAP_ALL };
 	get_packet(&devmgr, data);
+	if(!pci_find()){
+		debug_printf("PCI: not found\n");
+		return;
+	}
+	debug_printf("PCI: is a go\n");
 	if(!add_bus(devmgr)){
 		debug_printf("PCI: Couldn't talk to devmgr\n");
 		return;

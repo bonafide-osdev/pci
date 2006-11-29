@@ -1,0 +1,85 @@
+//              ---- pci.c ----
+// this source code (making up part of the pci driver)
+// is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
+// this code is covered by the BGL (BFOS Global License)
+
+#include "os/os.h"
+#include "extra/diag.h"
+#include "extra/io.h"
+
+#include "pci.h"
+
+// What's in a device's configuration
+#define VENDOR_ID 0x0
+#define DEVICE_ID 0x2
+#define HEADER_TYPE 0xE
+#define MULTI_FUNCTION 0x80 // (part of the header type)
+#define BRIDGE 1 // the rest of it, when it's a bridge to another bus
+#define BRIDGE_TO 0x19 // which one that is
+
+#define ENABLE 0x80000000
+
+bool pci_find(void){
+	outportl(PCI_CONFIG_ADDR, ENABLE);
+	return inportl(PCI_CONFIG_ADDR) == ENABLE;
+}
+
+// Say which register to read
+static void set_address(u16 bus, u16 dev, u16 func, u16 reg){
+	outportl(PCI_CONFIG_ADDR, ENABLE // b31    = Enable Data Register
+		| (u32)bus << 16         // b23:16 = Bus
+		| (u32)dev << 11         // b15:11 = Dev
+		| (u32)func << 8         // b10:8  = Func
+		| (reg & 0xFC));         // b7:2   = Register (dword) - b1:0 = 0
+}
+
+u8 pci_readb(u16 bus, u16 dev, u16 func, u16 reg){
+	set_address(bus, dev, func, reg);
+	return inportb(PCI_CONFIG_DATA + (reg & 3));
+}
+
+u16 pci_readw(u16 bus, u16 dev, u16 func, u16 reg){
+	set_address(bus, dev, func, reg);
+	return inportw(PCI_CONFIG_DATA + (reg & 2));
+}
+
+u32 pci_readl(u16 bus, u16 dev, u16 func, u16 reg){
+	set_address(bus, dev, func, reg);
+	return inportl(PCI_CONFIG_DATA);
+}
+
+// Look for one device (or what's on the other side of a bridge)
+static size_t pci_devadd(u16 bus, u16 dev, u16 func, struct pci_device *devices, size_t max, bool verbose){
+	u16 vendor = pci_readw(bus, dev, func, VENDOR_ID);
+	if(vendor == 0xFFFF || vendor == 0){
+		return 0;
+	}
+	if((pci_readb(bus, dev, func, HEADER_TYPE) & ~MULTI_FUNCTION) == BRIDGE){
+		u16 to = pci_readb(bus, dev, func, BRIDGE_TO);
+		if(verbose){
+			debug_printf("PCI to PCI Bridge : Bus %u to %u\n", bus, to);
+		}
+		// (it's always a later one, if the BIOS has set the bridge up)
+		return (to > bus) ? pci_scanbus(to, devices, max, verbose) : 0;
+	}
+	u16 device = pci_readw(bus, dev, func, DEVICE_ID);
+	if(verbose){
+		debug_printf("Found device %x by vendor %x @ %u.%u.%u\n", device, vendor, bus, dev, func);
+	}
+	if(max > 0){
+		*devices = (struct pci_device){ bus, dev, func, vendor, device };
+	}
+	return 1;
+}
+
+size_t pci_scanbus(u16 bus, struct pci_device *devices, size_t max, bool verbose){
+	size_t total = 0;
+	for(u16 dev = 0; dev < 32; dev++){
+		u16 funcs = (pci_readb(bus, dev, 0, HEADER_TYPE) & MULTI_FUNCTION) ? 8 : 1;
+		for(u16 func = 0; func < funcs; func++){
+			size_t used = (total < max) ? total : max;
+			total += pci_devadd(bus, dev, func, devices + used, max - used, verbose);
+		}
+	}
+	return total;
+}
