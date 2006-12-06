@@ -67,7 +67,7 @@ static size_t pci_devadd(u16 bus, u16 dev, u16 func, struct pci_device *devices,
 		debug_printf("Found device %x by vendor %x @ %u.%u.%u\n", device, vendor, bus, dev, func);
 	}
 	if(max > 0){
-		*devices = (struct pci_device){ bus, dev, func, vendor, device };
+		*devices = (struct pci_device){ bus, dev, func, vendor, device, 0 };
 	}
 	return 1;
 }

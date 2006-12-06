@@ -17,6 +17,8 @@ struct pci_device {
 	
 	// The ID of the device (not really needed after initialisation)
 	u16 vendor_id, device_id;
+	
+	u32 id; // what devmgr calls it
 };
 
 bool pci_find(void); // is there one ?
