@@ -128,34 +128,34 @@ static void get_info(cap_id devmgr, char *data){
 	}
 }
 
-void entry(void){
+int main(void){
 	char *data = malloc(DATA_SIZE);
 	if(data == NULL){
 		debug_printf("PCI: no memory\n");
-		return;
+		return 1;
 	}
 	// devmgr's the first to say something (it's what loader told it about us)
 	cap_id devmgr = { CAP_ALL };
 	get_packet(&devmgr, data);
 	if(!pci_find()){
 		debug_printf("PCI: not found\n");
-		return;
+		return 1;
 	}
 	debug_printf("PCI: is a go\n");
 	u32 id = add_bus(devmgr, data);
 	if(id == 0){
 		debug_printf("PCI: FAILURE getting a driver id\n");
-		return;
+		return 1;
 	}
 	debug_printf("PCI: we got a driver id of %u\n", id);
 	if(!find_devices()){
 		debug_printf("PCI: no memory\n");
-		return;
+		return 1;
 	}
 	debug_printf("PCI: found a total of %u devices\n", (unsigned)device_count);
 	if(!add_devices(devmgr, data, id)){
 		debug_printf("PCI: FAILURE telling devmgr about them\n");
-		return;
+		return 1;
 	}
 	while(1){
 		cap_id from = { CAP_ALL };
