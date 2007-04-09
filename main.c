@@ -101,12 +101,12 @@ static void device_added(const devmgr_bus_add_device *dbad){
 	static size_t added = 0;
 	struct pci_device *d = find_device(dbad->Did);
 	if(d == NULL || dbad->DMid == 0){
-		debug_printf("PCI: FAILURE adding a device (0x%x)\n", dbad->Did);
+		printf("PCI: FAILURE adding a device (0x%x)\n", dbad->Did);
 		return;
 	}
 	d->id = dbad->DMid;
 	if(++added == device_count){
-		debug_printf("PCI: devmgr knows about them\n");
+		printf("PCI: devmgr knows about them\n");
 	}
 }
 
@@ -114,7 +114,7 @@ static void device_added(const devmgr_bus_add_device *dbad){
 static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 	const struct pci_device *d = find_device(dbgi->Did);
 	if(d == NULL || d->id != dbgi->DMid){
-		debug_printf("PCI: devmgr asked about 0x%x, which isn't there\n", dbgi->Did);
+		printf("PCI: devmgr asked about 0x%x, which isn't there\n", dbgi->Did);
 		return;
 	}
 	switch(dbgi->dit){
@@ -123,11 +123,11 @@ static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 			dbgi->info.length = d->device_id;
 			dbgi->info.extra = 0;
 			if(!ipc_reply(devmgr, dbgi, sizeof(*dbgi), NULL, 0)){
-				debug_printf("PCI: FAILURE answering devmgr\n");
+				printf("PCI: FAILURE answering devmgr\n");
 			}
 			break;
 		default:
-			debug_printf("PCI: cant get information about %u atm (sorry)\n", dbgi->dit);
+			printf("PCI: cant get information about %u atm (sorry)\n", dbgi->dit);
 			break;
 	}
 }
@@ -139,22 +139,22 @@ int main(void){
 	cap_id devmgr = { CAP_ALL };
 	wait_for(&devmgr, &p, DEVMGR_ADD_DRIVER, sizeof(p.driver));
 	if(!pci_find()){
-		debug_printf("PCI: not found\n");
+		printf("PCI: not found\n");
 		return 1;
 	}
-	debug_printf("PCI: is a go (driver id = %u)\n", p.driver.id);
+	printf("PCI: is a go (driver id = %u)\n", p.driver.id);
 	if(!add_bus(devmgr, p.driver.id, &bus)){
-		debug_printf("PCI: FAILURE getting a bus id\n");
+		printf("PCI: FAILURE getting a bus id\n");
 		return 1;
 	}
-	debug_printf("PCI: we got a bus id of %u\n", bus.DMB);
+	printf("PCI: we got a bus id of %u\n", bus.DMB);
 	if(!find_devices()){
-		debug_printf("PCI: no memory\n");
+		printf("PCI: no memory\n");
 		return 1;
 	}
-	debug_printf("PCI: found a total of %u devices\n", (unsigned)device_count);
+	printf("PCI: found a total of %u devices\n", (unsigned)device_count);
 	if(!add_devices(devmgr, &bus)){
-		debug_printf("PCI: FAILURE telling devmgr about them\n");
+		printf("PCI: FAILURE telling devmgr about them\n");
 		return 1;
 	}
 	while(1){
@@ -168,7 +168,7 @@ int main(void){
 		}else if(s == sizeof(p.info) && p.header.type == DEVMGR_BUS_GET_INFO){
 			get_info(from, &p.info);
 		}else{
-			debug_printf("PCI: not handling 0x%x atm\n", s < sizeof(p.header) ? 0 : p.header.type);
+			printf("PCI: not handling 0x%x atm\n", s < sizeof(p.header) ? 0 : p.header.type);
 		}
 	}
 }

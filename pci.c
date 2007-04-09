@@ -57,14 +57,14 @@ static size_t pci_devadd(u16 bus, u16 dev, u16 func, struct pci_device *devices,
 	if((pci_readb(bus, dev, func, HEADER_TYPE) & ~MULTI_FUNCTION) == BRIDGE){
 		u16 to = pci_readb(bus, dev, func, BRIDGE_TO);
 		if(verbose){
-			debug_printf("PCI to PCI Bridge : Bus %u to %u\n", bus, to);
+			printf("PCI to PCI Bridge : Bus %u to %u\n", bus, to);
 		}
 		// (it's always a later one, if the BIOS has set the bridge up)
 		return (to > bus) ? pci_scanbus(to, devices, max, verbose) : 0;
 	}
 	u16 device = pci_readw(bus, dev, func, DEVICE_ID);
 	if(verbose){
-		debug_printf("Found device %x by vendor %x @ %u.%u.%u\n", device, vendor, bus, dev, func);
+		printf("Found device %x by vendor %x @ %u.%u.%u\n", device, vendor, bus, dev, func);
 	}
 	if(max > 0){
 		*devices = (struct pci_device){ bus, dev, func, vendor, device, 0 };
