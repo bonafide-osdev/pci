@@ -12,6 +12,10 @@
 // What's in a device's configuration
 #define VENDOR_ID 0x0
 #define DEVICE_ID 0x2
+#define COMMAND 0x4
+#define COMMAND_IO 0x1
+#define COMMAND_MEM 0x2
+#define COMMAND_MASTER 0x4 // (it can use the system's memory)
 #define HEADER_TYPE 0xE
 #define MULTI_FUNCTION 0x80 // (part of the header type)
 #define BRIDGE 1 // the rest of it, when it's a bridge to another bus
@@ -46,6 +50,40 @@ u16 pci_readw(u16 bus, u16 dev, u16 func, u16 reg){
 u32 pci_readl(u16 bus, u16 dev, u16 func, u16 reg){
 	set_address(bus, dev, func, reg);
 	return inportl(PCI_CONFIG_DATA);
+}
+
+static void pci_writew(u16 bus, u16 dev, u16 func, u16 reg, u16 value){
+	set_address(bus, dev, func, reg);
+	outportw(PCI_CONFIG_DATA + (reg & 2), value);
+}
+
+static void pci_writel(u16 bus, u16 dev, u16 func, u16 reg, u32 value){
+	set_address(bus, dev, func, reg);
+	outportl(PCI_CONFIG_DATA, value);
+}
+
+void pci_enable(u16 bus, u16 dev, u16 func){
+	u16 command = pci_readw(bus, dev, func, COMMAND);
+	pci_writew(bus, dev, func, COMMAND, command | COMMAND_IO | COMMAND_MEM | COMMAND_MASTER);
+}
+
+int pci_bars(u16 bus, u16 dev, u16 func){
+	return (pci_readb(bus, dev, func, HEADER_TYPE) & ~MULTI_FUNCTION) == 0 ? 6 : 0;
+}
+
+u32 pci_bar_size(u16 bus, u16 dev, u16 func, u16 reg){
+	u16 command = pci_readw(bus, dev, func, COMMAND);
+	u32 bar = pci_readl(bus, dev, func, reg);
+	// The bits that can't be set are those within it
+	pci_writew(bus, dev, func, COMMAND, command & ~(COMMAND_IO | COMMAND_MEM));
+	pci_writel(bus, dev, func, reg, 0xFFFFFFFF);
+	u32 size = pci_readl(bus, dev, func, reg);
+	pci_writel(bus, dev, func, reg, bar);
+	pci_writew(bus, dev, func, COMMAND, command);
+	if(bar & 1){
+		return -(size & 0xFFFFFFFC) & 0xFFFF; // (there are only 0x10000 ports)
+	}
+	return -(size & 0xFFFFFFF0);
 }
 
 // Look for one device (or what's on the other side of a bridge)

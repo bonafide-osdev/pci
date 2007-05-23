@@ -110,6 +110,26 @@ static void device_added(const devmgr_bus_add_device *dbad){
 	}
 }
 
+// Where the first of a device's I/O ports (or memory) is, and how much there is: it's
+// 0 if it doesn't have any
+static u32 find_bar(const struct pci_device *d, bool io, u64 *length){
+	int bars = pci_bars(d->bus, d->dev, d->func);
+	for(int i = 0; i < bars; i++){
+		u16 reg = PCI_BAR0 + i * 4;
+		u32 bar = pci_readl(d->bus, d->dev, d->func, reg);
+		u32 mask = (bar & 1) ? 0xFFFFFFFC : 0xFFFFFFF0;
+		if((bar & 1) == io && (bar & mask) != 0){
+			*length = pci_bar_size(d->bus, d->dev, d->func, reg);
+			return bar & mask;
+		}
+		if((bar & 7) == 4){ // (a 64-bit one: the next is the top half of it)
+			i++;
+		}
+	}
+	*length = 0;
+	return 0;
+}
+
 // devmgr wants to know something about a device
 static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 	const struct pci_device *d = find_device(dbgi->Did);
@@ -117,18 +137,35 @@ static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 		printf("PCI: devmgr asked about 0x%x, which isn't there\n", dbgi->Did);
 		return;
 	}
+	devmgr_bus_get_info_part info = { 0, 0, 0 };
 	switch(dbgi->dit){
 		case devmgr_vendev:
-			dbgi->info.start = d->vendor_id;
-			dbgi->info.length = d->device_id;
-			dbgi->info.extra = 0;
-			if(!ipc_reply(devmgr, dbgi, sizeof(*dbgi), NULL, 0)){
-				printf("PCI: FAILURE answering devmgr\n");
+			info.start = d->vendor_id;
+			info.length = d->device_id;
+			break;
+		case devmgr_io:
+		case devmgr_mem:
+			// (it has a driver now, as that's who wants this)
+			pci_enable(d->bus, d->dev, d->func);
+			info.start = find_bar(d, dbgi->dit == devmgr_io, &info.length);
+			break;
+		case devmgr_irq:
+			info.start = pci_readb(d->bus, d->dev, d->func, PCI_INTERRUPT_LINE);
+			break;
+		case devmgr_cust: // (part of its configuration)
+			info.extra = dbgi->info.extra;
+			if(info.extra < 0x100 && info.extra % 4 == 0){
+				info.start = pci_readl(d->bus, d->dev, d->func, info.extra);
+				info.length = 4;
 			}
 			break;
 		default:
 			printf("PCI: cant get information about %u atm (sorry)\n", dbgi->dit);
-			break;
+			return;
+	}
+	dbgi->info = info;
+	if(!ipc_reply(devmgr, dbgi, sizeof(*dbgi), NULL, 0)){
+		printf("PCI: FAILURE answering devmgr\n");
 	}
 }
 

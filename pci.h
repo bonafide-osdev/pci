@@ -11,6 +11,10 @@
 #define PCI_CONFIG_ADDR	0xCF8
 #define PCI_CONFIG_DATA	0xCFC
 
+// What's in a device's configuration (pci.c has the rest of what's used)
+#define PCI_BAR0 0x10
+#define PCI_INTERRUPT_LINE 0x3C // (as the BIOS set it up)
+
 struct pci_device {
 	// Where on the bus the device is located
 	u16 bus, dev, func;
@@ -27,6 +31,14 @@ bool pci_find(void); // is there one ?
 u8 pci_readb(u16 bus, u16 dev, u16 func, u16 reg);
 u16 pci_readw(u16 bus, u16 dev, u16 func, u16 reg);
 u32 pci_readl(u16 bus, u16 dev, u16 func, u16 reg);
+
+// Turn on a device's I/O ports and memory, and let it use the system's memory
+void pci_enable(u16 bus, u16 dev, u16 func);
+
+// Its base address registers say where its I/O ports and memory are. How many it has:
+int pci_bars(u16 bus, u16 dev, u16 func);
+// and how much one of them is for (it's off for a moment, while this finds out)
+u32 pci_bar_size(u16 bus, u16 dev, u16 func, u16 reg);
 
 // Find the devices on a bus, and on those that are connected to it. Returns how
 // many there are. It fills in up to max of devices (which can be NULL if it's 0:
