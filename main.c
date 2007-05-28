@@ -14,41 +14,9 @@
 // Any of the packets that devmgr sends
 union packet {
 	devmgr_packet header;
-	devmgr_add_driver driver;
-	devmgr_add_bus bus;
 	devmgr_bus_add_device device;
 	devmgr_bus_get_info info;
 };
-
-// Wait for a packet of this type and size from devmgr
-static void wait_for(cap_id *devmgr, union packet *p, u32 type, size_t size){
-	cap_id cap;
-	size_t s;
-	do{
-		cap = *devmgr; // (CAP_ALL: from anyone, and then it says who)
-		s = ipc_recv(&cap, p, sizeof(*p), NULL, 0, true);
-	}while(s != size || p->header.type != type);
-	*devmgr = cap;
-}
-
-// The header of a packet of this type, for data like this
-#define HEADER(TYPE, DATA) { TYPE, sizeof(DATA) - sizeof(devmgr_packet) }
-
-// Tell devmgr that this driver (id is devmgr's for it) has the PCI bus, and get
-// the bus's ids. Returns whether it worked
-static bool add_bus(cap_id devmgr, u32 id, devmgr_bus_ids *bus){
-	union packet p = { .bus = {
-		.header = HEADER(DEVMGR_ADD_BUS, devmgr_add_bus),
-		.name = "PCI",
-		.id = { .DMD = id },
-	} };
-	if(!ipc_reply(devmgr, &p, sizeof(p.bus), NULL, 0)){
-		return false;
-	}
-	wait_for(&devmgr, &p, DEVMGR_ADD_BUS, sizeof(p.bus));
-	*bus = p.bus.id;
-	return bus->DMB != 0;
-}
 
 static struct pci_device *devices;
 static size_t device_count;
@@ -81,15 +49,9 @@ static struct pci_device *find_device(u32 id){
 }
 
 // Tell devmgr about the devices
-static bool add_devices(cap_id devmgr, const devmgr_bus_ids *bus){
+static bool add_devices(const devmgr_bus_ids *bus){
 	for(size_t i = 0; i < device_count; i++){
-		devmgr_bus_add_device dbad = {
-			.header = HEADER(DEVMGR_BUS_ADD_DEVICE, dbad),
-			.id = *bus,
-			.Did = device_id(&devices[i]),
-			.status = DEVICE_CONNECTED | DEVICE_ACTIVE,
-		};
-		if(!ipc_reply(devmgr, &dbad, sizeof(dbad), NULL, 0)){
+		if(!devmgr_bus_new_device(bus, device_id(&devices[i]), DEVICE_CONNECTED | DEVICE_ACTIVE)){
 			return false;
 		}
 	}
@@ -172,15 +134,16 @@ static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 int main(void){
 	union packet p;
 	devmgr_bus_ids bus;
-	// devmgr's the first to say something (it's what loader told it about us)
-	cap_id devmgr = { CAP_ALL };
-	wait_for(&devmgr, &p, DEVMGR_ADD_DRIVER, sizeof(p.driver));
+	if(!devmgr_driv_init("PCI", "INTERNAL", "BUS")){
+		printf("PCI: FAILURE telling devmgr about us\n");
+		return 1;
+	}
 	if(!pci_find()){
 		printf("PCI: not found\n");
 		return 1;
 	}
-	printf("PCI: is a go (driver id = %u)\n", p.driver.id);
-	if(!add_bus(devmgr, p.driver.id, &bus)){
+	printf("PCI: is a go\n");
+	if(!devmgr_bus_make("PCI", 0, &bus)){
 		printf("PCI: FAILURE getting a bus id\n");
 		return 1;
 	}
@@ -190,12 +153,12 @@ int main(void){
 		return 1;
 	}
 	printf("PCI: found a total of %u devices\n", (unsigned)device_count);
-	if(!add_devices(devmgr, &bus)){
+	if(!add_devices(&bus)){
 		printf("PCI: FAILURE telling devmgr about them\n");
 		return 1;
 	}
 	while(1){
-		cap_id from = { CAP_ALL };
+		cap_id from = devmgr_get_cap();
 		size_t s = ipc_recv(&from, &p, sizeof(p), NULL, 0, true);
 		if(s == 0){
 			continue; // (it doesn't wait yet)
