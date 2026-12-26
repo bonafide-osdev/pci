@@ -13,6 +13,7 @@
 
 // What's in a device's configuration (pci.c has the rest of what's used)
 #define PCI_BAR0 0x10
+#define PCI_REVISION 0x8 // (its class, subclass and interface are above this)
 #define PCI_INTERRUPT_LINE 0x3C // (as the BIOS set it up)
 
 struct pci_device {

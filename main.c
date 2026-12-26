@@ -114,6 +114,9 @@ static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 		case devmgr_irq:
 			info.start = pci_readb(d->bus, d->dev, d->func, PCI_INTERRUPT_LINE);
 			break;
+		case devmgr_class:
+			info.start = pci_readl(d->bus, d->dev, d->func, PCI_REVISION) >> 8;
+			break;
 		case devmgr_cust: // (part of its configuration)
 			info.extra = dbgi->info.extra;
 			if(info.extra < 0x100 && info.extra % 4 == 0){
