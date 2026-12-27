@@ -35,6 +35,8 @@ u32 pci_readl(u16 bus, u16 dev, u16 func, u16 reg);
 
 // Turn on a device's I/O ports and memory, and let it use the system's memory
 void pci_enable(u16 bus, u16 dev, u16 func);
+// Stop it from using the system's memory, or its interrupt (until it's enabled again)
+void pci_disable(u16 bus, u16 dev, u16 func);
 
 // Its base address registers say where its I/O ports and memory are. How many it has:
 int pci_bars(u16 bus, u16 dev, u16 func);

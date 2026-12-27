@@ -16,6 +16,7 @@
 #define COMMAND_IO 0x1
 #define COMMAND_MEM 0x2
 #define COMMAND_MASTER 0x4 // (it can use the system's memory)
+#define COMMAND_NO_INTERRUPT 0x400
 #define HEADER_TYPE 0xE
 #define MULTI_FUNCTION 0x80 // (part of the header type)
 #define BRIDGE 1 // the rest of it, when it's a bridge to another bus
@@ -64,7 +65,12 @@ static void pci_writel(u16 bus, u16 dev, u16 func, u16 reg, u32 value){
 
 void pci_enable(u16 bus, u16 dev, u16 func){
 	u16 command = pci_readw(bus, dev, func, COMMAND);
-	pci_writew(bus, dev, func, COMMAND, command | COMMAND_IO | COMMAND_MEM | COMMAND_MASTER);
+	pci_writew(bus, dev, func, COMMAND, (command | COMMAND_IO | COMMAND_MEM | COMMAND_MASTER) & ~COMMAND_NO_INTERRUPT);
+}
+
+void pci_disable(u16 bus, u16 dev, u16 func){
+	u16 command = pci_readw(bus, dev, func, COMMAND);
+	pci_writew(bus, dev, func, COMMAND, (command & ~COMMAND_MASTER) | COMMAND_NO_INTERRUPT);
 }
 
 int pci_bars(u16 bus, u16 dev, u16 func){
