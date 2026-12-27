@@ -7,6 +7,7 @@
 #define pci_h
 
 #include "sys/types.h"
+#include "sys/os.h"
 
 #define PCI_CONFIG_ADDR	0xCF8
 #define PCI_CONFIG_DATA	0xCFC
@@ -15,6 +16,7 @@
 #define PCI_BAR0 0x10
 #define PCI_REVISION 0x8 // (its class, subclass and interface are above this)
 #define PCI_INTERRUPT_LINE 0x3C // (as the BIOS set it up)
+#define PCI_WIRES 16 // (how many there are)
 
 struct pci_device {
 	// Where on the bus the device is located
@@ -32,11 +34,17 @@ bool pci_find(void); // is there one ?
 u8 pci_readb(u16 bus, u16 dev, u16 func, u16 reg);
 u16 pci_readw(u16 bus, u16 dev, u16 func, u16 reg);
 u32 pci_readl(u16 bus, u16 dev, u16 func, u16 reg);
+void pci_writew(u16 bus, u16 dev, u16 func, u16 reg, u16 value);
+void pci_writel(u16 bus, u16 dev, u16 func, u16 reg, u32 value);
 
 // Turn on a device's I/O ports and memory, and let it use the system's memory
 void pci_enable(u16 bus, u16 dev, u16 func);
 // Stop it from using the system's memory, or its interrupt (until it's enabled again)
 void pci_disable(u16 bus, u16 dev, u16 func);
+
+// Have it write a message for each interrupt, instead of using a wire (message.c). false: it can't
+bool pci_use_message(const struct pci_device *d, const struct irq_msg *message);
+void pci_use_wire(const struct pci_device *d);
 
 // Its base address registers say where its I/O ports and memory are. How many it has:
 int pci_bars(u16 bus, u16 dev, u16 func);

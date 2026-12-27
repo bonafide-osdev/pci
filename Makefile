@@ -1,5 +1,5 @@
 MODULE_NAME = pci
-C_CODE = main.c pci.c
+C_CODE = main.c pci.c message.c
 ASM_CODE =
 CLEAN =
 ALL_TARGETS =

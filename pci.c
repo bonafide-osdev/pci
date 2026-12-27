@@ -53,12 +53,12 @@ u32 pci_readl(u16 bus, u16 dev, u16 func, u16 reg){
 	return inportl(PCI_CONFIG_DATA);
 }
 
-static void pci_writew(u16 bus, u16 dev, u16 func, u16 reg, u16 value){
+void pci_writew(u16 bus, u16 dev, u16 func, u16 reg, u16 value){
 	set_address(bus, dev, func, reg);
 	outportw(PCI_CONFIG_DATA + (reg & 2), value);
 }
 
-static void pci_writel(u16 bus, u16 dev, u16 func, u16 reg, u32 value){
+void pci_writel(u16 bus, u16 dev, u16 func, u16 reg, u32 value){
 	set_address(bus, dev, func, reg);
 	outportl(PCI_CONFIG_DATA, value);
 }

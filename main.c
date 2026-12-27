@@ -92,6 +92,20 @@ static u32 find_bar(const struct pci_device *d, bool io, u64 *length){
 	return 0;
 }
 
+// Which interrupt it has: one of its own if it can, or else the wire that the BIOS chose. 0: it hasn't got one
+static u8 find_irq(const struct pci_device *d, bool message){
+	// (where it is in the list, so it's the same if this is started again)
+	const size_t which = d - devices;
+	struct irq_msg m;
+	if(message && which < MESSAGE_IRQS && irq_message(MESSAGE_IRQ + which, &m) && pci_use_message(d, &m)){
+		printf("PCI: %u.%u.%u has an interrupt of its own (%u)\n", d->bus, d->dev, d->func, (unsigned)(MESSAGE_IRQ + which));
+		return MESSAGE_IRQ + which;
+	}
+	pci_use_wire(d);
+	const u8 wire = pci_readb(d->bus, d->dev, d->func, PCI_INTERRUPT_LINE);
+	return wire < PCI_WIRES ? wire : 0;
+}
+
 // devmgr wants to know something about a device
 static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 	const struct pci_device *d = find_device(dbgi->Did);
@@ -112,7 +126,7 @@ static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 			info.start = find_bar(d, dbgi->dit == devmgr_io, &info.length);
 			break;
 		case devmgr_irq:
-			info.start = pci_readb(d->bus, d->dev, d->func, PCI_INTERRUPT_LINE);
+			info.start = find_irq(d, dbgi->info.extra == DEVMGR_IRQ_MESSAGE);
 			break;
 		case devmgr_class:
 			info.start = pci_readl(d->bus, d->dev, d->func, PCI_REVISION) >> 8;
@@ -120,6 +134,7 @@ static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 		case devmgr_off:
 			// (it's still where it was, for its next driver)
 			pci_disable(d->bus, d->dev, d->func);
+			pci_use_wire(d);
 			break;
 		case devmgr_cust: // (part of its configuration)
 			info.extra = dbgi->info.extra;
