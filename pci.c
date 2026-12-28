@@ -17,10 +17,6 @@
 #define COMMAND_MEM 0x2
 #define COMMAND_MASTER 0x4 // (it can use the system's memory)
 #define COMMAND_NO_INTERRUPT 0x400
-#define HEADER_TYPE 0xE
-#define MULTI_FUNCTION 0x80 // (part of the header type)
-#define BRIDGE 1 // the rest of it, when it's a bridge to another bus
-#define BRIDGE_TO 0x19 // which one that is
 
 #define ENABLE 0x80000000
 
@@ -74,7 +70,7 @@ void pci_disable(u16 bus, u16 dev, u16 func){
 }
 
 int pci_bars(u16 bus, u16 dev, u16 func){
-	return (pci_readb(bus, dev, func, HEADER_TYPE) & ~MULTI_FUNCTION) == 0 ? 6 : 0;
+	return (pci_readb(bus, dev, func, PCI_HEADER_TYPE) & ~PCI_MULTI_FUNCTION) == 0 ? 6 : 0;
 }
 
 u32 pci_bar_size(u16 bus, u16 dev, u16 func, u16 reg){
@@ -92,14 +88,22 @@ u32 pci_bar_size(u16 bus, u16 dev, u16 func, u16 reg){
 	return -(size & 0xFFFFFFF0);
 }
 
+void pci_bar_move(u16 bus, u16 dev, u16 func, u16 reg, u32 to){
+	const u16 command = pci_readw(bus, dev, func, COMMAND);
+	pci_writew(bus, dev, func, COMMAND, command & ~(COMMAND_IO | COMMAND_MEM));
+	pci_writel(bus, dev, func, reg, to);
+	pci_writel(bus, dev, func, reg + 4, 0);
+	pci_writew(bus, dev, func, COMMAND, command);
+}
+
 // Look for one device (or what's on the other side of a bridge)
 static size_t pci_devadd(u16 bus, u16 dev, u16 func, struct pci_device *devices, size_t max, bool verbose){
 	u16 vendor = pci_readw(bus, dev, func, VENDOR_ID);
 	if(vendor == 0xFFFF || vendor == 0){
 		return 0;
 	}
-	if((pci_readb(bus, dev, func, HEADER_TYPE) & ~MULTI_FUNCTION) == BRIDGE){
-		u16 to = pci_readb(bus, dev, func, BRIDGE_TO);
+	if((pci_readb(bus, dev, func, PCI_HEADER_TYPE) & ~PCI_MULTI_FUNCTION) == PCI_BRIDGE){
+		u16 to = pci_readb(bus, dev, func, PCI_BRIDGE_TO);
 		if(verbose){
 			printf("PCI to PCI Bridge : Bus %u to %u\n", bus, to);
 		}
@@ -119,7 +123,7 @@ static size_t pci_devadd(u16 bus, u16 dev, u16 func, struct pci_device *devices,
 size_t pci_scanbus(u16 bus, struct pci_device *devices, size_t max, bool verbose){
 	size_t total = 0;
 	for(u16 dev = 0; dev < 32; dev++){
-		u16 funcs = (pci_readb(bus, dev, 0, HEADER_TYPE) & MULTI_FUNCTION) ? 8 : 1;
+		u16 funcs = (pci_readb(bus, dev, 0, PCI_HEADER_TYPE) & PCI_MULTI_FUNCTION) ? 8 : 1;
 		for(u16 func = 0; func < funcs; func++){
 			size_t used = (total < max) ? total : max;
 			total += pci_devadd(bus, dev, func, devices + used, max - used, verbose);

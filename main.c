@@ -31,6 +31,7 @@ static bool find_devices(void){
 	if(device_count > max){
 		device_count = max;
 	}
+	pci_move_registers(devices, device_count);
 	return true;
 }
 
