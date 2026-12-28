@@ -15,6 +15,10 @@
 // What's in a device's configuration (pci.c has the rest of what's used)
 #define PCI_BAR0 0x10
 #define PCI_REVISION 0x8 // (its class, subclass and interface are above this)
+#define PCI_HEADER_TYPE 0xE
+#define PCI_MULTI_FUNCTION 0x80 // (part of the header type)
+#define PCI_BRIDGE 1 // the rest of it, when it's a bridge to another bus
+#define PCI_BRIDGE_TO 0x19 // which one that is
 #define PCI_INTERRUPT_LINE 0x3C // (as the BIOS set it up)
 #define PCI_WIRES 16 // (how many there are)
 
@@ -50,6 +54,11 @@ void pci_use_wire(const struct pci_device *d);
 int pci_bars(u16 bus, u16 dev, u16 func);
 // and how much one of them is for (it's off for a moment, while this finds out)
 u32 pci_bar_size(u16 bus, u16 dev, u16 func, u16 reg);
+// Move the memory that a 64-bit one (so it's two of them) is for to somewhere below 4 GB
+void pci_bar_move(u16 bus, u16 dev, u16 func, u16 reg, u32 to);
+
+// Do that for all the registers that are above 4 GB, if there's room (move.c)
+void pci_move_registers(const struct pci_device *devices, size_t count);
 
 // Find the devices on a bus, and on those that are connected to it. Returns how
 // many there are. It fills in up to max of devices (which can be NULL if it's 0:
