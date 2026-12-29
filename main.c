@@ -137,6 +137,7 @@ static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 			// (it's still where it was, for its next driver)
 			pci_disable(d->bus, d->dev, d->func);
 			pci_use_wire(d);
+			info.start = 1; // (what it's in the middle of can finish once it's on again)
 			break;
 		case devmgr_cust: // (part of its configuration)
 			info.extra = dbgi->info.extra;
