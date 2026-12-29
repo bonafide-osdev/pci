@@ -1,7 +1,7 @@
 //              ---- message.c ----
 // this source code (making up part of the pci driver)
-// is copyright 2008 ScottNZ LTD, ALL RIGHTS RESERVED
-// this code is covered by the BGL (BFOS Global License)
+// is copyright 2026 Scott Parlane
+// SPDX-License-Identifier: GPL-3.0-only
 
 // Interrupts that are messages: the device writes a number to an address that goes to a processor. There are two
 // ways for a device to be told what to write. With MSI it's in its configuration, and with MSI-X there's a table in

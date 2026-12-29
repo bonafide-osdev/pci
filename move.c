@@ -1,7 +1,7 @@
 //              ---- move.c ----
 // this source code (making up part of the pci driver)
-// is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
-// this code is covered by the BGL (BFOS Global License)
+// is copyright 2026 Scott Parlane
+// SPDX-License-Identifier: GPL-3.0-only
 
 // The BIOS can put a device's registers above 4 GB, where most of our drivers can't get to them. (32-bit page tables
 // can't have those addresses.) So they're moved to somewhere below that. The BIOS doesn't say what's unused there, so
