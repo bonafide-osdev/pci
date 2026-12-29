@@ -46,6 +46,10 @@ void pci_enable(u16 bus, u16 dev, u16 func);
 // Stop it from using the system's memory, or its interrupt (until it's enabled again)
 void pci_disable(u16 bus, u16 dev, u16 func);
 
+// Intel's 7 series chipsets start with their USB 3 ports connected to the USB 2 controller, for systems that
+// don't know about the other one: connect them to that, if this is it
+void pci_take_usb_ports(const struct pci_device *d);
+
 // Have it write a message for each interrupt, instead of using a wire (message.c). false: it can't
 bool pci_use_message(const struct pci_device *d, const struct irq_msg *message);
 void pci_use_wire(const struct pci_device *d);

@@ -69,6 +69,27 @@ void pci_disable(u16 bus, u16 dev, u16 func){
 	pci_writew(bus, dev, func, COMMAND, (command & ~COMMAND_MASTER) | COMMAND_NO_INTERRUPT);
 }
 
+// (in the USB 3 controller's configuration: which ports it has, and which it could have)
+#define INTEL 0x8086
+#define SERIES_7_USB3 0x1E31
+#define USB2_PORTS 0xD0
+#define USB2_PORTS_MASK 0xD4
+#define USB3_PORTS 0xD8
+#define USB3_PORTS_MASK 0xDC
+
+void pci_take_usb_ports(const struct pci_device *d){
+	if(d->vendor_id != INTEL || d->device_id != SERIES_7_USB3){
+		return;
+	}
+	// (the fast half of them first, or something fast would be found on the slow half)
+	const u32 fast = pci_readl(d->bus, d->dev, d->func, USB3_PORTS_MASK);
+	pci_writel(d->bus, d->dev, d->func, USB3_PORTS, fast);
+	const u32 slow = pci_readl(d->bus, d->dev, d->func, USB2_PORTS_MASK);
+	pci_writel(d->bus, d->dev, d->func, USB2_PORTS, slow);
+	printf("PCI: the USB 3 controller has ports 0x%x and 0x%x now\n", (unsigned)pci_readl(d->bus, d->dev, d->func, USB3_PORTS),
+		(unsigned)pci_readl(d->bus, d->dev, d->func, USB2_PORTS));
+}
+
 int pci_bars(u16 bus, u16 dev, u16 func){
 	return (pci_readb(bus, dev, func, PCI_HEADER_TYPE) & ~PCI_MULTI_FUNCTION) == 0 ? 6 : 0;
 }
