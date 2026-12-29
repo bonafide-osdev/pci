@@ -124,6 +124,7 @@ static void get_info(cap_id devmgr, devmgr_bus_get_info *dbgi){
 		case devmgr_mem:
 			// (it has a driver now, as that's who wants this)
 			pci_enable(d->bus, d->dev, d->func);
+			pci_take_usb_ports(d);
 			info.start = find_bar(d, dbgi->dit == devmgr_io, &info.length);
 			break;
 		case devmgr_irq:
