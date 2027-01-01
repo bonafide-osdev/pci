@@ -77,10 +77,7 @@ void pci_disable(u16 bus, u16 dev, u16 func){
 #define USB3_PORTS 0xD8
 #define USB3_PORTS_MASK 0xDC
 
-void pci_take_usb_ports(const struct pci_device *d){
-	if(d->vendor_id != INTEL || d->device_id != SERIES_7_USB3){
-		return;
-	}
+static void take_usb3_ports(const struct pci_device *d){
 	// (the fast half of them first, or something fast would be found on the slow half)
 	const u32 fast = pci_readl(d->bus, d->dev, d->func, USB3_PORTS_MASK);
 	pci_writel(d->bus, d->dev, d->func, USB3_PORTS, fast);
@@ -88,6 +85,88 @@ void pci_take_usb_ports(const struct pci_device *d){
 	pci_writel(d->bus, d->dev, d->func, USB2_PORTS, slow);
 	printf("PCI: the USB 3 controller has ports 0x%x and 0x%x now\n", (unsigned)pci_readl(d->bus, d->dev, d->func, USB3_PORTS),
 		(unsigned)pci_readl(d->bus, d->dev, d->func, USB2_PORTS));
+}
+
+// The BIOS uses the USB controllers, so that keyboards work before (and for) systems that don't know about USB. These say
+// that it can't have them any more. (UHCI's has a bit for the controller's interrupt too, and what's in the top half
+// is cleared by writing it back)
+#define CLASS_UHCI 0x0C0300
+#define CLASS_EHCI 0x0C0320
+#define UHCI_LEGACY 0xC0
+#define UHCI_LEGACY_OFF 0xAF00
+#define UHCI_LEGACY_USED 0x00FF // (what the BIOS wants to be told about)
+#define UHCI_BAR 0x20 // its I/O ports, and two of those:
+#define UHCI_COMMAND 0x00
+#define UHCI_INTERRUPTS 0x04
+#define EHCI_CAPABILITIES 0x08 // (in its registers: where the first is, in its configuration)
+#define EHCI_LEGACY 1 // (which one it is)
+#define EHCI_BIOS 0x00010000
+#define EHCI_SYSTEM 0x01000000
+#define EHCI_LEGACY_CLEAR 0xE0000000
+
+static void take_ehci(const struct pci_device *d){
+	if(!(pci_readw(d->bus, d->dev, d->func, COMMAND) & COMMAND_MEM)){
+		return; // (it's off, so the BIOS isn't using it)
+	}
+	const u32 bar = pci_readl(d->bus, d->dev, d->func, PCI_BAR0) & 0xFFFFFFF0;
+	volatile u32 *registers = (bar != 0) ? palloc(bar & ~4095u, 4096) : NULL;
+	if(registers == NULL){
+		return;
+	}
+	u16 at = registers[((bar & 4095) + EHCI_CAPABILITIES) / 4] >> 8 & 0xFC;
+	bunalloc((pointer)registers, 4096); // (its driver needs them)
+	while(at >= 0x40 && (pci_readl(d->bus, d->dev, d->func, at) & 0xFF) != EHCI_LEGACY){
+		at = pci_readl(d->bus, d->dev, d->func, at) >> 8 & 0xFC;
+	}
+	if(at < 0x40){
+		return;
+	}
+	u32 legacy = pci_readl(d->bus, d->dev, d->func, at);
+	if(!(legacy & EHCI_BIOS)){
+		return; // (it doesn't have it, or we've done this)
+	}
+	printf("PCI: taking %u.%u.%u from the BIOS\n", d->bus, d->dev, d->func);
+	pci_writel(d->bus, d->dev, d->func, at, legacy | EHCI_SYSTEM);
+	for(int tries = 0; ((legacy = pci_readl(d->bus, d->dev, d->func, at)) & EHCI_BIOS) && tries < 100; tries++){
+		thread_sleep(10);
+	}
+	if(legacy & EHCI_BIOS){
+		printf("PCI: the BIOS still has %u.%u.%u, but we need it\n", d->bus, d->dev, d->func);
+		pci_writel(d->bus, d->dev, d->func, at, (legacy & ~EHCI_BIOS) | EHCI_SYSTEM);
+	}
+	pci_writel(d->bus, d->dev, d->func, at + 4, EHCI_LEGACY_CLEAR);
+	printf("PCI: %u.%u.%u is ours\n", d->bus, d->dev, d->func);
+}
+
+// There's nothing to ask it with for these, so it's just not told about them any more. It leaves those that it was using
+// running, and they'd still be using its memory
+static void take_uhci(const struct pci_device *d){
+	const u16 legacy = pci_readw(d->bus, d->dev, d->func, UHCI_LEGACY);
+	pci_writew(d->bus, d->dev, d->func, UHCI_LEGACY, UHCI_LEGACY_OFF);
+	const u32 bar = pci_readl(d->bus, d->dev, d->func, UHCI_BAR);
+	if((legacy & UHCI_LEGACY_USED) && (bar & 1) && (bar & 0xFFFC) != 0){ // (if not, our driver could have it)
+		outportw((bar & 0xFFFC) + UHCI_INTERRUPTS, 0);
+		outportw((bar & 0xFFFC) + UHCI_COMMAND, 0);
+		printf("PCI: took %u.%u.%u from the BIOS (0x%x)\n", d->bus, d->dev, d->func, legacy);
+	}
+}
+
+void pci_take_from_bios(const struct pci_device *devices, size_t count){
+	const u32 order[] = { CLASS_EHCI, CLASS_UHCI };
+	for(size_t o = 0; o < 2; o++){
+		for(size_t n = 0; n < count; n++){
+			const struct pci_device *d = &devices[n];
+			if(pci_readl(d->bus, d->dev, d->func, PCI_REVISION) >> 8 == order[o]){
+				(o == 0 ? take_ehci : take_uhci)(d);
+			}
+		}
+	}
+}
+
+void pci_take_usb3_ports(const struct pci_device *d){
+	if(d->vendor_id == INTEL && d->device_id == SERIES_7_USB3){
+		take_usb3_ports(d);
+	}
 }
 
 int pci_bars(u16 bus, u16 dev, u16 func){
