@@ -51,6 +51,11 @@ void pci_disable(u16 bus, u16 dev, u16 func);
 // USB 2 ones are first, as it puts what it's using back on the others when it's asked for those
 void pci_take_from_bios(const struct pci_device *devices, size_t count);
 
+// A device that nothing has a driver for can want an interrupt (the BIOS was using it), and would keep the wire that it
+// shares with others on for ever. So they're all off until pci_enable. (If this driver's been started again, the other
+// drivers are still using theirs, and this doesn't do anything)
+void pci_quiet(const struct pci_device *devices, size_t count);
+
 // Intel's 7 series chipsets start with their USB 3 ports connected to the USB 2 controller, for systems that don't know
 // about the other one: if this is that, connect them to it
 void pci_take_usb3_ports(const struct pci_device *d);
