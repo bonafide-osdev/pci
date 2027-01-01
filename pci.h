@@ -58,10 +58,11 @@ void pci_use_wire(const struct pci_device *d);
 int pci_bars(u16 bus, u16 dev, u16 func);
 // and how much one of them is for (it's off for a moment, while this finds out)
 u32 pci_bar_size(u16 bus, u16 dev, u16 func, u16 reg);
-// Move the memory that a 64-bit one (so it's two of them) is for to somewhere below 4 GB
+// Move the memory that one of them (or two, if it's 64-bit) is for to somewhere below 4 GB
 void pci_bar_move(u16 bus, u16 dev, u16 func, u16 reg, u32 to);
 
-// Do that for all the registers that are above 4 GB, if there's room (move.c)
+// Do that for all the registers that are above 4 GB, and those that share a page with another device's, if there's room
+// (move.c)
 void pci_move_registers(const struct pci_device *devices, size_t count);
 
 // Find the devices on a bus, and on those that are connected to it. Returns how
