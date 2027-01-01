@@ -26,37 +26,81 @@ bool pci_find(void){
 }
 
 // Say which register to read
-static void set_address(u16 bus, u16 dev, u16 func, u16 reg){
-	outportl(PCI_CONFIG_ADDR, ENABLE // b31    = Enable Data Register
-		| (u32)bus << 16         // b23:16 = Bus
-		| (u32)dev << 11         // b15:11 = Dev
-		| (u32)func << 8         // b10:8  = Func
-		| (reg & 0xFC));         // b7:2   = Register (dword) - b1:0 = 0
+static u32 set_address(u16 bus, u16 dev, u16 func, u16 reg){
+	const u32 address = ENABLE // b31    = Enable Data Register
+		| (u32)bus << 16   // b23:16 = Bus
+		| (u32)dev << 11   // b15:11 = Dev
+		| (u32)func << 8   // b10:8  = Func
+		| (reg & 0xFC);    // b7:2   = Register (dword) - b1:0 = 0
+	outportl(PCI_CONFIG_ADDR, address);
+	return address;
+}
+
+// The BIOS can run at any time while it has the USB controllers, without us knowing, and could leave the address as
+// something else. Then that's what was read (or written), so it has to be done again
+#define TRIES 10
+static bool address_changed(u32 address, int *tries){
+	static bool said = false;
+	const u32 now = inportl(PCI_CONFIG_ADDR);
+	if(now == address){
+		return false;
+	}
+	if(!said){
+		said = true;
+		printf("PCI: something else changed the address from 0x%x to 0x%x\n", (unsigned)address, (unsigned)now);
+	}
+	return ++*tries < TRIES;
 }
 
 u8 pci_readb(u16 bus, u16 dev, u16 func, u16 reg){
-	set_address(bus, dev, func, reg);
-	return inportb(PCI_CONFIG_DATA + (reg & 3));
+	u8 value;
+	u32 address;
+	int tries = 0;
+	do{
+		address = set_address(bus, dev, func, reg);
+		value = inportb(PCI_CONFIG_DATA + (reg & 3));
+	}while(address_changed(address, &tries));
+	return value;
 }
 
 u16 pci_readw(u16 bus, u16 dev, u16 func, u16 reg){
-	set_address(bus, dev, func, reg);
-	return inportw(PCI_CONFIG_DATA + (reg & 2));
+	u16 value;
+	u32 address;
+	int tries = 0;
+	do{
+		address = set_address(bus, dev, func, reg);
+		value = inportw(PCI_CONFIG_DATA + (reg & 2));
+	}while(address_changed(address, &tries));
+	return value;
 }
 
 u32 pci_readl(u16 bus, u16 dev, u16 func, u16 reg){
-	set_address(bus, dev, func, reg);
-	return inportl(PCI_CONFIG_DATA);
+	u32 value;
+	u32 address;
+	int tries = 0;
+	do{
+		address = set_address(bus, dev, func, reg);
+		value = inportl(PCI_CONFIG_DATA);
+	}while(address_changed(address, &tries));
+	return value;
 }
 
 void pci_writew(u16 bus, u16 dev, u16 func, u16 reg, u16 value){
-	set_address(bus, dev, func, reg);
-	outportw(PCI_CONFIG_DATA + (reg & 2), value);
+	u32 address;
+	int tries = 0;
+	do{
+		address = set_address(bus, dev, func, reg);
+		outportw(PCI_CONFIG_DATA + (reg & 2), value);
+	}while(address_changed(address, &tries));
 }
 
 void pci_writel(u16 bus, u16 dev, u16 func, u16 reg, u32 value){
-	set_address(bus, dev, func, reg);
-	outportl(PCI_CONFIG_DATA, value);
+	u32 address;
+	int tries = 0;
+	do{
+		address = set_address(bus, dev, func, reg);
+		outportl(PCI_CONFIG_DATA, value);
+	}while(address_changed(address, &tries));
 }
 
 void pci_enable(u16 bus, u16 dev, u16 func){
