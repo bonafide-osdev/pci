@@ -1,6 +1,6 @@
 //              ---- move.c ----
 // this source code (making up part of the pci driver)
-// is copyright 2026 Scott Parlane
+// is copyright 2026-2027 Scott Parlane
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The BIOS can put a device's registers above 4 GB, where most of our drivers can't get to them. (32-bit page tables
@@ -14,6 +14,9 @@
 #include "pci.h"
 
 #define PAGE 4096
+#define CLASS_DISK 0x01
+#define CLASS_NETWORK 0x02
+#define CLASS_SERIAL_BUS 0x0C // (such as USB)
 #define MAX_MOVED 0x100000 // (what's bigger than this isn't registers)
 #define ROOT_END 0xFEC00000 // from here on it's the interrupt controllers, and the BIOS
 
@@ -203,7 +206,8 @@ static void move(const struct pci_device *d, u16 reg, u32 size, struct ranges *u
 	}
 	const struct place p = { used, windows, (size < PAGE) ? PAGE : size };
 	const u32 to = used->full ? 0 : find_place(&p, d->bus == 0);
-	const u32 low = pci_readl(d->bus, d->dev, d->func, reg), high = pci_readl(d->bus, d->dev, d->func, reg + 4);
+	const u32 low = pci_readl(d->bus, d->dev, d->func, reg);
+	const u32 high = ((low & 7) == 4) ? pci_readl(d->bus, d->dev, d->func, reg + 4) : 0;
 	if(to == 0){
 		printf("PCI: %u.%u.%u has registers at 0x%x%08x, and there's nowhere to move them to\n", d->bus, d->dev, d->func,
 			(unsigned)high, (unsigned)(low & ~0xFu));
@@ -212,6 +216,41 @@ static void move(const struct pci_device *d, u16 reg, u32 size, struct ranges *u
 	pci_bar_move(d->bus, d->dev, d->func, reg, to);
 	printf("PCI: moved %u.%u.%u's registers from 0x%x%08x to 0x%x\n", d->bus, d->dev, d->func, (unsigned)high,
 		(unsigned)(low & ~0xFu), (unsigned)to);
+}
+
+// Each page of registers can only be for one program, but the BIOS can put several devices' in the same one. Is another
+// device that could have a driver here ?
+static bool has_driver(const struct pci_device *d){
+	const u8 class = pci_readl(d->bus, d->dev, d->func, PCI_REVISION) >> 24;
+	return class == CLASS_DISK || class == CLASS_NETWORK || class == CLASS_SERIAL_BUS;
+}
+
+static bool is_shared(const struct pci_device *devices, size_t before, u32 where){
+	for(size_t n = 0; n < before; n++){
+		const struct pci_device *d = &devices[n];
+		const int bars = has_driver(d) ? pci_bars(d->bus, d->dev, d->func) : 0;
+		for(int i = 0; i < bars; i++){
+			const u32 bar = pci_readl(d->bus, d->dev, d->func, PCI_BAR0 + i * 4);
+			if(!(bar & 1) && (bar & ~0xFu) != 0 && bar / PAGE == where / PAGE){
+				return true;
+			}
+			i += ((bar & 7) == 4); // (the next is the top half of it)
+		}
+	}
+	return false;
+}
+
+static void move_shared(const struct pci_device *devices, size_t which, struct ranges *used, struct ranges *windows){
+	const struct pci_device *d = &devices[which];
+	const int bars = has_driver(d) ? pci_bars(d->bus, d->dev, d->func) : 0;
+	for(int i = 0; i < bars; i++){
+		const u16 reg = PCI_BAR0 + i * 4;
+		const u32 bar = pci_readl(d->bus, d->dev, d->func, reg);
+		if(!(bar & 1) && (bar & ~0xFu) != 0 && is_shared(devices, which, bar)){
+			move(d, reg, PAGE, used, windows); // (they're smaller than that, or they couldn't share one)
+		}
+		i += ((bar & 7) == 4);
+	}
 }
 
 // Finding out how big things are turns them off for a moment, so this has to be before they have drivers. (If this
@@ -234,6 +273,9 @@ void pci_move_registers(const struct pci_device *devices, size_t count){
 				}
 			}
 		}
+	}
+	for(size_t n = 1; n < count && used != NULL && windows != NULL; n++){
+		move_shared(devices, n, used, windows);
 	}
 	free(used);
 	free(windows);

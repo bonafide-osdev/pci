@@ -112,8 +112,11 @@ u32 pci_bar_size(u16 bus, u16 dev, u16 func, u16 reg){
 void pci_bar_move(u16 bus, u16 dev, u16 func, u16 reg, u32 to){
 	const u16 command = pci_readw(bus, dev, func, COMMAND);
 	pci_writew(bus, dev, func, COMMAND, command & ~(COMMAND_IO | COMMAND_MEM));
+	const bool is_64 = (pci_readl(bus, dev, func, reg) & 7) == 4;
 	pci_writel(bus, dev, func, reg, to);
-	pci_writel(bus, dev, func, reg + 4, 0);
+	if(is_64){ // (the next one's the top half of it)
+		pci_writel(bus, dev, func, reg + 4, 0);
+	}
 	pci_writew(bus, dev, func, COMMAND, command);
 }
 
