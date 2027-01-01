@@ -163,6 +163,18 @@ void pci_take_from_bios(const struct pci_device *devices, size_t count){
 	}
 }
 
+void pci_quiet(const struct pci_device *devices, size_t count){
+	for(size_t n = 0; n < count; n++){
+		if(pci_readw(devices[n].bus, devices[n].dev, devices[n].func, COMMAND) & COMMAND_NO_INTERRUPT){
+			return; // (the BIOS doesn't do that, so it was us)
+		}
+	}
+	for(size_t n = 0; n < count; n++){
+		const struct pci_device *d = &devices[n];
+		pci_writew(d->bus, d->dev, d->func, COMMAND, pci_readw(d->bus, d->dev, d->func, COMMAND) | COMMAND_NO_INTERRUPT);
+	}
+}
+
 void pci_take_usb3_ports(const struct pci_device *d){
 	if(d->vendor_id == INTEL && d->device_id == SERIES_7_USB3){
 		take_usb3_ports(d);

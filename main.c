@@ -32,6 +32,7 @@ static bool find_devices(void){
 		device_count = max;
 	}
 	pci_take_from_bios(devices, device_count);
+	pci_quiet(devices, device_count);
 	pci_move_registers(devices, device_count);
 	return true;
 }
